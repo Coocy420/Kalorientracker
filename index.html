@@ -430,11 +430,41 @@ function logRecipe(i){
 }
 
 // Barcode-Scanner
-let scanStream=null,scanTimer=null,scanBusy=false;
+let scanStream=null,scanTimer=null,scanBusy=false,zxReader=null;
+function loadZXing(){
+  return new Promise((res,rej)=>{
+    if(window.ZXing)return res();
+    const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+    s.onload=res;s.onerror=()=>rej(new Error('load'));
+    document.head.appendChild(s);
+  });
+}
+async function startScanZX(){
+  const msg=$('scanMsg');
+  msg.textContent='Scanner wird geladen…';
+  try{
+    await loadZXing();
+    const hints=new Map();
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.EAN_13,ZXing.BarcodeFormat.EAN_8,ZXing.BarcodeFormat.UPC_A,ZXing.BarcodeFormat.UPC_E]);
+    zxReader=new ZXing.BrowserMultiFormatReader(hints,300);
+    $('scanWrap').classList.remove('hide');$('scanStop').classList.remove('hide');
+    msg.textContent='Halte den Barcode ruhig in die Kamera.';
+    await zxReader.decodeFromConstraints({video:{facingMode:'environment'},audio:false},'scanVideo',(result,err)=>{
+      if(result){
+        const code=result.getText();stopScan();
+        $('q').value=code;msg.textContent='Gefunden: '+code;searchOFF();
+      }
+    });
+  }catch(e){
+    msg.textContent='Scanner konnte nicht gestartet werden. Prüfe Internet und Kamerazugriff (Einstellungen, Safari, Kamera) oder tippe den Barcode ein.';
+    stopScan(true);
+  }
+}
 async function startScan(){
   const msg=$('scanMsg');
   if(!('BarcodeDetector' in window)){
-    msg.textContent='Scanner wird von diesem Browser nicht unterstützt. Tippe den Barcode oben ein und such online.';return;
+    return startScanZX();
   }
   try{
     scanStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
@@ -458,6 +488,7 @@ async function startScan(){
   }
 }
 function stopScan(keepMsg){
+  if(zxReader){try{zxReader.reset()}catch(e){}zxReader=null}
   if(scanTimer){clearInterval(scanTimer);scanTimer=null}
   if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}
   const w=$('scanWrap');if(w)w.classList.add('hide');
