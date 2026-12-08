@@ -75,6 +75,7 @@ canvas{width:100%;height:160px;background:var(--card2);border-radius:12px}
       <div class="macro"><span class="mut">Fett</span><b id="fTxt" style="color:var(--f)">0</b><span class="mut" id="fGoalTxt"></span></div>
     </div>
   </div>
+  <button class="sec" style="width:100%;margin-bottom:12px" onclick="openCopy(-1)">Ganzen Tag von einem anderen Tag kopieren</button>
   <div id="meals"></div>
 </section>
 
@@ -239,13 +240,97 @@ function renderDiary(){
     const sum=list.reduce((a,e)=>a+e.kcal,0);
     html+=`<div class="card"><div class="row"><h2>${m}</h2><span class="mut">${Math.round(sum)} kcal</span></div>`;
     list.forEach(e=>{
-      html+=`<div class="entry"><div><div>${esc(e.name)}</div><div class="mut">${e.grams} g · E ${r1(e.p)} · K ${r1(e.k)} · F ${r1(e.f)}</div></div><div style="text-align:right"><b>${Math.round(e.kcal)}</b><button class="del" onclick="delEntry(${e.idx})">✕</button></div></div>`;
+      html+=`<div class="entry"><div onclick="editEntry(${e.idx})" style="flex:1"><div>${esc(e.name)} <span class="mut">✎</span></div><div class="mut">${e.grams} g · E ${r1(e.p)} · K ${r1(e.k)} · F ${r1(e.f)}</div></div><div style="text-align:right"><b>${Math.round(e.kcal)}</b><button class="del" onclick="delEntry(${e.idx})">✕</button></div></div>`;
     });
-    html+=`<button class="sec" style="width:100%;margin-top:8px" onclick="goAdd(${i})">+ Hinzufügen</button></div>`;
+    html+=`<div class="row" style="margin-top:8px"><button class="sec" style="flex:1" onclick="goAdd(${i})">+ Hinzufügen</button><button class="sec" style="flex:1" onclick="openCopy(${i})">Von Tag kopieren</button></div></div>`;
   });
   $('meals').innerHTML=html;
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+// Einträge bearbeiten
+function editEntry(idx){
+  const e=S.log[day][idx];if(!e)return;
+  const grams=parseFloat(e.grams);
+  const hasGrams=!isNaN(grams)&&grams>0&&/^[0-9.,\s]*$/.test(String(e.grams));
+  window._editIdx=idx;
+  let html=`<h2>${esc(e.name)}</h2>`;
+  if(hasGrams){
+    html+=`<div class="mut" style="margin-bottom:6px">Menge in Gramm</div>
+    <input id="editGrams" type="number" inputmode="decimal" value="${grams}" oninput="previewEdit()">
+    <div class="mut" id="editPrev" style="margin-bottom:10px"></div>`;
+  }else{
+    html+=`<div class="mut" style="margin-bottom:6px">${esc(String(e.grams))}</div>
+    <div class="mut" style="margin-bottom:6px">Kalorien</div>
+    <input id="editKcal" type="number" inputmode="decimal" value="${Math.round(e.kcal)}">
+    <div class="mut" style="margin-bottom:6px">Eiweiß (g)</div>
+    <input id="editP" type="number" inputmode="decimal" value="${r1(e.p)}">
+    <div class="mut" style="margin-bottom:6px">Kohlenhydrate (g)</div>
+    <input id="editK" type="number" inputmode="decimal" value="${r1(e.k)}">
+    <div class="mut" style="margin-bottom:6px">Fett (g)</div>
+    <input id="editF" type="number" inputmode="decimal" value="${r1(e.f)}">`;
+  }
+  html+=`<div class="mut" style="margin-bottom:6px">Mahlzeit</div>
+  <select id="editMeal">${MEALS.map((m,i)=>`<option value="${i}" ${i===e.meal?'selected':''}>${m}</option>`).join('')}</select>
+  <button style="width:100%;margin-bottom:8px" onclick="saveEdit()">Änderungen speichern</button>
+  <button class="sec" style="width:100%;margin-bottom:8px" onclick="closeModal()">Abbrechen</button>
+  <button class="sec" style="width:100%;color:var(--over)" onclick="delEdit()">Eintrag löschen</button>`;
+  $('modalBody').innerHTML=html;
+  $('modal').classList.remove('hide');
+  if(hasGrams)previewEdit();
+}
+function previewEdit(){
+  const e=S.log[day][window._editIdx];
+  const old=parseFloat(e.grams),g=+$('editGrams').value||0,f=old>0?g/old:0;
+  $('editPrev').textContent=`${Math.round(e.kcal*f)} kcal · E ${r1(e.p*f)} · K ${r1(e.k*f)} · F ${r1(e.f*f)}`;
+}
+function saveEdit(){
+  const e=S.log[day][window._editIdx];if(!e)return;
+  if($('editGrams')){
+    const old=parseFloat(e.grams),g=+$('editGrams').value;
+    if(!g||g<=0)return;
+    const f=g/old;
+    e.kcal*=f;e.p*=f;e.k*=f;e.f*=f;e.grams=g;
+  }else{
+    e.kcal=+$('editKcal').value||0;e.p=+$('editP').value||0;e.k=+$('editK').value||0;e.f=+$('editF').value||0;
+  }
+  e.meal=+$('editMeal').value;
+  save();closeModal();renderDiary();
+}
+function delEdit(){
+  S.log[day].splice(window._editIdx,1);
+  save();closeModal();renderDiary();
+}
+
+// Mahlzeiten oder ganze Tage kopieren
+function openCopy(meal){
+  const yesterday=new Date(day+'T12:00:00');yesterday.setDate(yesterday.getDate()-1);
+  const label=meal<0?'Ganzen Tag':MEALS[meal];
+  $('modalBody').innerHTML=`<h2>${label} kopieren</h2>
+  <div class="mut" style="margin-bottom:6px">Von welchem Tag?</div>
+  <input id="copyFrom" type="date" value="${todayStr(yesterday)}" onchange="previewCopy(${meal})">
+  <div class="mut" id="copyPrev" style="margin-bottom:10px"></div>
+  <button style="width:100%;margin-bottom:8px" onclick="doCopy(${meal})">Zu diesem Tag hinzufügen</button>
+  <button class="sec" style="width:100%" onclick="closeModal()">Abbrechen</button>`;
+  $('modal').classList.remove('hide');previewCopy(meal);
+}
+function copySource(meal){
+  const src=$('copyFrom').value;
+  const list=(S.log[src]||[]).filter(e=>meal<0||e.meal===meal);
+  return {src,list};
+}
+function previewCopy(meal){
+  const {src,list}=copySource(meal);
+  const kcal=list.reduce((a,e)=>a+e.kcal,0);
+  $('copyPrev').textContent=list.length?`${list.length} Einträge · ${Math.round(kcal)} kcal`:'An diesem Tag gibt es dazu keine Einträge.';
+}
+function doCopy(meal){
+  const {src,list}=copySource(meal);
+  if(!list.length)return;
+  if(src===day){alert('Quelle und Ziel sind derselbe Tag.');return}
+  S.log[day]=S.log[day]||[];
+  list.forEach(e=>S.log[day].push({...e}));
+  save();closeModal();renderDiary();
+}
 function goAdd(i){$('mealSel').value=i;tab('search')}
 function delEntry(i){S.log[day].splice(i,1);save();renderDiary()}
 
