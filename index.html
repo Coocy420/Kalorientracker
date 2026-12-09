@@ -93,7 +93,7 @@ canvas{width:100%;height:160px;background:var(--card2);border-radius:12px}
     <div class="mut" id="scanMsg" style="margin-top:6px"></div>
     <button id="scanStop" class="sec hide" onclick="stopScan()" style="width:100%;margin-top:6px">Scanner schließen</button>
   </div>
-  <div class="card"><div class="row" onclick="toggleLocal()" style="cursor:pointer"><h2 id="localTitle" style="margin:0">▸ Meine Lebensmittel</h2></div><div id="localBox" class="hide" style="margin-top:8px"><input id="qLocal" placeholder="In meinen Lebensmitteln filtern" oninput="renderLocal()"><div id="localList"></div></div></div>
+  <div class="card"><div class="row" onclick="toggleLocal()" style="cursor:pointer"><h2 id="localTitle" style="margin:0">▸ Meine Lebensmittel</h2></div><div id="localBox" class="hide" style="margin-top:8px"><div class="row" style="margin-bottom:8px"><button id="lf-recent" onclick="setLocalFilter('recent')" style="flex:1;padding:8px 4px">Zuletzt</button><button id="lf-freq" class="sec" onclick="setLocalFilter('freq')" style="flex:1;padding:8px 4px">Häufig</button><button id="lf-fav" class="sec" onclick="setLocalFilter('fav')" style="flex:1;padding:8px 4px">★ Favoriten</button><button id="lf-all" class="sec" onclick="setLocalFilter('all')" style="flex:1;padding:8px 4px">Alle</button></div><input id="qLocal" placeholder="In meinen Lebensmitteln filtern" oninput="renderLocal()"><div id="localList"></div></div></div>
   <div class="card"><h2>Ergebnisse</h2><div id="results" class="mut">Noch keine Suche.</div></div>
   <div class="card">
     <div class="row" onclick="toggleCustom()" style="cursor:pointer"><h2 id="customTitle" style="margin:0">▸ Eigenes Lebensmittel anlegen</h2></div>
@@ -355,15 +355,77 @@ function renderLocal(){
   $('mealSel').innerHTML=MEALS.map((m,i)=>`<option value="${i}">${m}</option>`).join('');
   const cur=window._meal;if(cur!==undefined)$('mealSel').value=cur;
   const f=($('qLocal').value||'').toLowerCase();
-  const list=S.foods.filter(x=>x.name.toLowerCase().includes(f)).sort((a,b)=>(b.used||0)-(a.used||0)).slice(0,30);
-  $('localList').innerHTML=list.length?list.map(x=>foodRow(x,'local')).join(''):'<div class="mut">Noch nichts gespeichert. Gefundene und eigene Lebensmittel erscheinen hier.</div>';
+  ['recent','freq','fav','all'].forEach(k=>{const b=$('lf-'+k);if(b)b.classList.toggle('sec',k!==localFilter)});
+  let list=S.foods.filter(x=>x.name.toLowerCase().includes(f));
+  if(localFilter==='recent')list=list.filter(x=>x.last).sort((a,b)=>(b.last||0)-(a.last||0)).slice(0,20);
+  else if(localFilter==='freq')list=list.filter(x=>(x.used||0)>0).sort((a,b)=>(b.used||0)-(a.used||0)).slice(0,20);
+  else if(localFilter==='fav')list=list.filter(x=>x.fav).sort((a,b)=>a.name.localeCompare(b.name));
+  else list=list.sort((a,b)=>a.name.localeCompare(b.name)).slice(0,60);
+  const empty={recent:'Noch nichts gegessen. Hier erscheinen deine zuletzt gebuchten Lebensmittel.',freq:'Noch nichts gebucht. Hier erscheinen deine am häufigsten gegessenen Lebensmittel.',fav:'Noch keine Favoriten. Tippe bei einem Lebensmittel auf den Stern.',all:'Noch nichts gespeichert. Gefundene und eigene Lebensmittel erscheinen hier.'}[localFilter];
+  $('localList').innerHTML=list.length?list.map(x=>foodRow(x,'local')).join(''):'<div class="mut">'+empty+'</div>';
+}
+let localFilter='recent';
+function setLocalFilter(k){localFilter=k;renderLocal()}
+function toggleFav(id){
+  id=decodeURIComponent(id);
+  const x=S.foods.find(f=>f.id===id);if(!x)return;
+  x.fav=!x.fav;save();renderLocal();
 }
 function foodRow(x,src){
   const id=encodeURIComponent(x.id);
-  return `<div class="result" onclick="pickFood('${src}','${id}')"><div>${esc(x.name)}</div><div class="mut">${x.brand?esc(x.brand)+' · ':''}${Math.round(x.kcal)} kcal · E ${r1(x.p)} · K ${r1(x.k)} · F ${r1(x.f)} (pro 100 g)</div></div>`;
+  const sf=S.foods.find(f=>f.id===x.id);
+  const star=`<button class="del" style="font-size:20px;color:${sf&&sf.fav?'var(--k)':'var(--mut)'}" onclick="event.stopPropagation();${sf?`toggleFav('${id}')`:`favNew('${id}')`}">${sf&&sf.fav?'★':'☆'}</button>`;
+  return `<div class="result" onclick="pickFood('${src}','${id}')"><div class="row"><div style="flex:1"><div>${esc(x.name)}</div><div class="mut">${x.brand?esc(x.brand)+' · ':''}${Math.round(x.kcal)} kcal · E ${r1(x.p)} · K ${r1(x.k)} · F ${r1(x.f)} (pro 100 g)</div></div>${star}</div></div>`;
 }
 let lastResults=[];
+async function fetchJSON(url,ms){
+  const ctl=new AbortController();
+  const t=setTimeout(()=>ctl.abort(),ms||12000);
+  try{
+    const r=await fetch(url,{signal:ctl.signal});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    return await r.json();
+  }finally{clearTimeout(t)}
+}
+function mapOFF(items){
+  return (items||[]).filter(p=>p.product_name&&p.nutriments&&p.nutriments['energy-kcal_100g']!==undefined).map(p=>({
+    id:'off_'+p.code,name:p.product_name,brand:(p.brands||'').split(',')[0],
+    kcal:+p.nutriments['energy-kcal_100g']||0,p:+p.nutriments.proteins_100g||0,k:+p.nutriments.carbohydrates_100g||0,f:+p.nutriments.fat_100g||0
+  }));
+}
 async function searchOFF(){
+  const q=$('q').value.trim();if(!q)return;
+  $('results').textContent='Suche läuft…';
+  const fields='code,product_name,brands,nutriments';
+  let urls;
+  if(/^\d{8,14}$/.test(q)){
+    urls=['https://world.openfoodfacts.org/api/v2/product/'+q+'.json?fields='+fields,'https://world.openfoodfacts.net/api/v2/product/'+q+'.json?fields='+fields];
+  }else{
+    const e=encodeURIComponent(q);
+    urls=[
+      'https://search.openfoodfacts.org/search?q='+e+'&page_size=25&langs=de&fields='+fields,
+      'https://de.openfoodfacts.org/cgi/search.pl?search_terms='+e+'&search_simple=1&action=process&json=1&page_size=25&fields='+fields,
+      'https://world.openfoodfacts.org/cgi/search.pl?search_terms='+e+'&search_simple=1&action=process&json=1&page_size=25&fields='+fields
+    ];
+  }
+  let lastErr='';
+  for(const url of urls){
+    for(let attempt=0;attempt<2;attempt++){
+      try{
+        const j=await fetchJSON(url,12000);
+        const items=j.product?[j.product]:(j.products||j.hits||[]);
+        lastResults=mapOFF(items);
+        $('results').innerHTML=lastResults.length?lastResults.map(x=>foodRow(x,'online')).join(''):'Nichts gefunden. Versuch einen anderen Begriff oder lege es selbst an.';
+        return;
+      }catch(e){
+        lastErr=(e&&e.name==='AbortError')?'Zeitüberschreitung':String((e&&e.message)||e);
+      }
+    }
+  }
+  const offline=!navigator.onLine;
+  $('results').innerHTML=offline?'Du hast gerade keine Internetverbindung.':'Die Datenbank Open Food Facts antwortet gerade nicht ('+esc(lastErr)+'). Probier es gleich nochmal oder lege das Lebensmittel selbst an.';
+}
+async function searchOFF_old(){
   const q=$('q').value.trim();if(!q)return;
   $('results').textContent='Suche läuft…';
   try{
@@ -381,6 +443,15 @@ async function searchOFF(){
     }));
     $('results').innerHTML=lastResults.length?lastResults.map(x=>foodRow(x,'online')).join(''):'Nichts gefunden. Versuch einen anderen Begriff oder lege es selbst an.';
   }catch(e){$('results').textContent='Suche nicht möglich. Bist du online?'}
+}
+function favNew(id){
+  id=decodeURIComponent(id);
+  const x=lastResults.find(f=>f.id===id);if(!x)return;
+  if(!S.foods.find(f=>f.id===x.id))S.foods.push({...x,used:0});
+  S.foods.find(f=>f.id===x.id).fav=true;
+  save();
+  $('results').innerHTML=lastResults.map(y=>foodRow(y,'online')).join('');
+  renderLocal();
 }
 function findFood(src,id){
   id=decodeURIComponent(id);
@@ -406,7 +477,7 @@ function addEntry(){
   const x=window._pick,g=+$('gramIn').value;if(!g||g<=0)return;
   const m=g/100,meal=+$('mealSel').value;
   if(!S.foods.find(f=>f.id===x.id))S.foods.push({...x,used:0});
-  const sf=S.foods.find(f=>f.id===x.id);sf.used=(sf.used||0)+1;
+  const sf=S.foods.find(f=>f.id===x.id);sf.used=(sf.used||0)+1;sf.last=Date.now();
   (S.log[day]=S.log[day]||[]).push({meal,name:x.name,grams:g,kcal:x.kcal*m,p:x.p*m,k:x.k*m,f:x.f*m});
   openMeals.add(meal);save();closeModal();renderDiary();tab('diary');
 }
