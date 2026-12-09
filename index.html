@@ -93,10 +93,11 @@ canvas{width:100%;height:160px;background:var(--card2);border-radius:12px}
     <div class="mut" id="scanMsg" style="margin-top:6px"></div>
     <button id="scanStop" class="sec hide" onclick="stopScan()" style="width:100%;margin-top:6px">Scanner schließen</button>
   </div>
-  <div class="card"><h2>Meine Lebensmittel</h2><input id="qLocal" placeholder="In meinen Lebensmitteln filtern" oninput="renderLocal()"><div id="localList"></div></div>
+  <div class="card"><div class="row" onclick="toggleLocal()" style="cursor:pointer"><h2 id="localTitle" style="margin:0">▸ Meine Lebensmittel</h2></div><div id="localBox" class="hide" style="margin-top:8px"><input id="qLocal" placeholder="In meinen Lebensmitteln filtern" oninput="renderLocal()"><div id="localList"></div></div></div>
   <div class="card"><h2>Ergebnisse</h2><div id="results" class="mut">Noch keine Suche.</div></div>
   <div class="card">
-    <h2>Eigenes Lebensmittel anlegen</h2>
+    <div class="row" onclick="toggleCustom()" style="cursor:pointer"><h2 id="customTitle" style="margin:0">▸ Eigenes Lebensmittel anlegen</h2></div>
+    <div id="customBox" class="hide" style="margin-top:8px">
     <input id="cName" placeholder="Name">
     <div class="mut">Werte pro 100 g</div>
     <input id="cKcal" type="number" inputmode="decimal" placeholder="Kalorien (kcal)">
@@ -104,6 +105,7 @@ canvas{width:100%;height:160px;background:var(--card2);border-radius:12px}
     <input id="cK" type="number" inputmode="decimal" placeholder="Kohlenhydrate (g)">
     <input id="cF" type="number" inputmode="decimal" placeholder="Fett (g)">
     <button onclick="saveCustom()" style="width:100%">Speichern</button>
+    </div>
   </div>
 </section>
 
@@ -238,11 +240,12 @@ function renderDiary(){
   MEALS.forEach((m,i)=>{
     const list=entries.map((e,idx)=>({...e,idx})).filter(e=>e.meal===i);
     const sum=list.reduce((a,e)=>a+e.kcal,0);
-    html+=`<div class="card"><div class="row"><h2>${m}</h2><span class="mut">${Math.round(sum)} kcal</span></div>`;
+    const open=openMeals.has(i);
+    html+=`<div class="card"><div class="row" onclick="toggleMeal(${i})" style="cursor:pointer"><h2 style="margin:0">${open?'▾':'▸'} ${m} <span class="mut">(${list.length})</span></h2><span class="mut">${Math.round(sum)} kcal</span></div><div class="${open?'':'hide'}" style="margin-top:8px">`;
     list.forEach(e=>{
       html+=`<div class="entry"><div onclick="editEntry(${e.idx})" style="flex:1"><div>${esc(e.name)} <span class="mut">✎</span></div><div class="mut">${e.grams} g · E ${r1(e.p)} · K ${r1(e.k)} · F ${r1(e.f)}</div></div><div style="text-align:right"><b>${Math.round(e.kcal)}</b><button class="del" onclick="delEntry(${e.idx})">✕</button></div></div>`;
     });
-    html+=`<div class="row" style="margin-top:8px"><button class="sec" style="flex:1" onclick="goAdd(${i})">+ Hinzufügen</button><button class="sec" style="flex:1" onclick="openCopy(${i})">Von Tag kopieren</button></div></div>`;
+    html+=`<div class="row" style="margin-top:8px"><button class="sec" style="flex:1" onclick="goAdd(${i})">+ Hinzufügen</button><button class="sec" style="flex:1" onclick="openCopy(${i})">Von Tag kopieren</button></div></div></div>`;
   });
   $('meals').innerHTML=html;
 }
@@ -331,7 +334,19 @@ function doCopy(meal){
   list.forEach(e=>S.log[day].push({...e}));
   save();closeModal();renderDiary();
 }
-function goAdd(i){$('mealSel').value=i;tab('search')}
+let openMeals=new Set();
+function toggleMeal(i){openMeals.has(i)?openMeals.delete(i):openMeals.add(i);renderDiary()}
+function toggleLocal(){
+  const b=$('localBox'),wasHidden=b.classList.contains('hide');
+  b.classList.toggle('hide',!wasHidden);
+  $('localTitle').textContent=(wasHidden?'▾ ':'▸ ')+'Meine Lebensmittel';
+}
+function toggleCustom(){
+  const b=$('customBox'),wasHidden=b.classList.contains('hide');
+  b.classList.toggle('hide',!wasHidden);
+  $('customTitle').textContent=(wasHidden?'▾ ':'▸ ')+'Eigenes Lebensmittel anlegen';
+}
+function goAdd(i){window._meal=String(i);tab('search')}
 function delEntry(i){S.log[day].splice(i,1);save();renderDiary()}
 
 // Lebensmittel
@@ -392,7 +407,7 @@ function addEntry(){
   if(!S.foods.find(f=>f.id===x.id))S.foods.push({...x,used:0});
   const sf=S.foods.find(f=>f.id===x.id);sf.used=(sf.used||0)+1;
   (S.log[day]=S.log[day]||[]).push({meal,name:x.name,grams:g,kcal:x.kcal*m,p:x.p*m,k:x.k*m,f:x.f*m});
-  save();closeModal();renderDiary();tab('diary');
+  openMeals.add(meal);save();closeModal();renderDiary();tab('diary');
 }
 function saveCustom(){
   const name=$('cName').value.trim();if(!name)return;
