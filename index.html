@@ -202,7 +202,20 @@ function save(){localStorage.setItem(KEY,JSON.stringify(S))}
 function todayStr(d=new Date()){const z=new Date(d.getTime()-d.getTimezoneOffset()*60000);return z.toISOString().slice(0,10)}
 function $(id){return document.getElementById(id)}
 function r1(x){return Math.round(x*10)/10}
-const EXTRA=[['sugar','Zucker'],['satfat','Gesättigte Fettsäuren'],['fiber','Ballaststoffe'],['salt','Salz']];
+const EXTRA=[['satfat','Gesättigte Fettsäuren'],['sugar','Zucker'],['polyols','Mehrwertige Alkohole'],['fiber','Ballaststoffe'],['salt','Salz']];
+const NUT=[['kcal','Brennwert',0],['f','Fett',0],['satfat','davon gesättigte Fettsäuren',1],['k','Kohlenhydrate',0],['sugar','davon Zucker',1],['polyols','davon mehrwertige Alkohole',1],['fiber','Ballaststoffe',0],['p','Eiweiß',0],['salt','Salz',0]];
+const NUTSH={kcal:'kcal',f:'Fett',satfat:'ges. FS',k:'KH',sugar:'Zucker',polyols:'Polyole',fiber:'Ballast.',p:'Eiweiß',salt:'Salz'};
+function hasV(v){return v!==undefined&&v!==null&&v!==''}
+function nutLine(x,m){
+  m=m===undefined?1:m;
+  return NUT.filter(([k])=>k==='kcal'||k==='f'||k==='k'||k==='p'||hasV(x[k])).map(([k])=>k==='kcal'?Math.round(x[k]*m)+' kcal':NUTSH[k]+' '+r1(x[k]*m)).join(' · ');
+}
+function nutRows(x){
+  return NUT.map(([k,l,sub])=>{
+    const val=hasV(x[k])?(k==='kcal'?'<b>'+Math.round(x[k])+' kcal</b>':r1(x[k])+' g'):'–';
+    return '<div class="entry"><span'+(sub?' class="mut" style="padding-left:14px"':'')+'>'+l+'</span><span>'+val+'</span></div>';
+  }).join('');
+}
 function unitOf(x){return (x&&x.unit==='ml')?'ml':'g'}
 function extraLine(x){
   const parts=EXTRA.filter(([k])=>x[k]!==undefined&&x[k]!==null&&x[k]!=='').map(([k,l])=>l+' '+r1(x[k]));
@@ -253,7 +266,7 @@ function renderDiary(){
     const list=entries.map((e,idx)=>({...e,idx})).filter(e=>e.meal===i);
     const sum=list.reduce((a,e)=>a+e.kcal,0);
     const tp=list.reduce((a,e)=>a+e.p,0),tk=list.reduce((a,e)=>a+e.k,0),tf=list.reduce((a,e)=>a+e.f,0);
-    html+=`<div class="card"><div class="row" onclick="openMeal(${i})" style="cursor:pointer"><div><h2 style="margin:0">${m} <span class="mut">(${list.length})</span></h2><div class="mut">E ${Math.round(tp)} · K ${Math.round(tk)} · F ${Math.round(tf)}</div></div><div style="text-align:right"><b>${Math.round(sum)} kcal</b> <span class="mut">›</span></div></div><div class="row" style="margin-top:8px"><button class="sec" style="flex:1" onclick="goAdd(${i})">+ Hinzufügen</button><button class="sec" style="flex:1" onclick="openCopy(${i})">Von Tag kopieren</button></div></div>`;
+    html+=`<div class="card"><div class="row" onclick="openMeal(${i})" style="cursor:pointer"><div><h2 style="margin:0">${m} <span class="mut">(${list.length})</span></h2><div class="mut">F ${Math.round(tf)} · K ${Math.round(tk)} · E ${Math.round(tp)}</div></div><div style="text-align:right"><b>${Math.round(sum)} kcal</b> <span class="mut">›</span></div></div><div class="row" style="margin-top:8px"><button class="sec" style="flex:1" onclick="goAdd(${i})">+ Hinzufügen</button><button class="sec" style="flex:1" onclick="openCopy(${i})">Von Tag kopieren</button></div></div>`;
   });
   $('meals').innerHTML=html;
 }
@@ -267,7 +280,7 @@ function openMeal(i){
   let html=`<div class="row"><h2 style="margin:0">${MEALS[i]}</h2><b>${Math.round(sum)} kcal</b></div><div style="margin-top:10px">`;
   if(!entries.length)html+='<div class="mut">Noch keine Einträge.</div>';
   entries.forEach(e=>{
-    html+=`<div class="entry"><div onclick="openProduct(${e.idx})" style="flex:1"><div>${esc(e.name)}${e.brand?' <span class="mut">· '+esc(e.brand)+'</span>':''} <span class="mut">›</span></div><div class="mut">${esc(String(e.grams))} ${e.unit==='ml'?'ml':(typeof e.grams==='number'?'g':'')} · E ${r1(e.p)} · K ${r1(e.k)} · F ${r1(e.f)}</div></div><div style="text-align:right"><b>${Math.round(e.kcal)}</b><button class="del" onclick="delFromMeal(${e.idx})">✕</button></div></div>`;
+    html+=`<div class="entry"><div onclick="openProduct(${e.idx})" style="flex:1"><div>${esc(e.name)}${e.brand?' <span class="mut">· '+esc(e.brand)+'</span>':''} <span class="mut">›</span></div><div class="mut">${esc(String(e.grams))} ${e.unit==='ml'?'ml':(typeof e.grams==='number'?'g':'')} · ${nutLine(e)}</div></div><div style="text-align:right"><b>${Math.round(e.kcal)}</b><button class="del" onclick="delFromMeal(${e.idx})">✕</button></div></div>`;
   });
   html+=`</div><div class="row" style="margin-top:12px"><button class="sec" style="flex:1" onclick="closeModal();goAdd(${i})">+ Hinzufügen</button><button class="sec" style="flex:1" onclick="openCopy(${i})">Von Tag kopieren</button></div><button class="sec" style="width:100%;margin-top:8px" onclick="closeModal()">Schließen</button>`;
   $('modalBody').innerHTML=html;
@@ -282,13 +295,12 @@ function openProduct(idx){
   const grams=parseFloat(e.grams);
   const hasGrams=!isNaN(grams)&&grams>0&&/^[0-9.,\s]*$/.test(String(e.grams));
   const u=e.unit==='ml'?'ml':'g';
-  const ex=EXTRA.map(([k,l])=>`<div class="entry"><span>${l}</span><span>${e[k]!==undefined&&e[k]!==null&&e[k]!==''?r1(e[k])+' g':'–'}</span></div>`).join('');
   let html=`<h2>${esc(e.name)}</h2>${e.brand?'<div class="mut" style="margin-bottom:8px">'+esc(e.brand)+'</div>':''}`;
-  html+=`<div class="card" style="background:var(--card2)"><div class="entry"><span>Kalorien</span><b>${Math.round(e.kcal)} kcal</b></div><div class="entry"><span>Eiweiß</span><span>${r1(e.p)} g</span></div><div class="entry"><span>Kohlenhydrate</span><span>${r1(e.k)} g</span></div><div class="entry"><span>Fett</span><span>${r1(e.f)} g</span></div>${ex}</div>`;
+  html+=`<div class="card" style="background:var(--card2)">${nutRows(e)}</div>`;
   if(hasGrams){
     html+=`<div class="mut" style="margin-bottom:6px">Menge in ${u==='ml'?'Milliliter':'Gramm'}</div><input id="editGrams" type="number" inputmode="decimal" value="${grams}" oninput="previewEdit()"><div class="mut" id="editPrev" style="margin-bottom:10px"></div>`;
   }else{
-    html+=`<div class="mut" style="margin-bottom:6px">${esc(String(e.grams))}</div><div class="mut" style="margin-bottom:6px">Kalorien</div><input id="editKcal" type="number" inputmode="decimal" value="${Math.round(e.kcal)}"><div class="mut" style="margin-bottom:6px">Eiweiß (g)</div><input id="editP" type="number" inputmode="decimal" value="${r1(e.p)}"><div class="mut" style="margin-bottom:6px">Kohlenhydrate (g)</div><input id="editK" type="number" inputmode="decimal" value="${r1(e.k)}"><div class="mut" style="margin-bottom:6px">Fett (g)</div><input id="editF" type="number" inputmode="decimal" value="${r1(e.f)}">`;
+    html+=`<div class="mut" style="margin-bottom:6px">${esc(String(e.grams))}</div><div class="mut" style="margin-bottom:6px">Kalorien</div><input id="editKcal" type="number" inputmode="decimal" value="${Math.round(e.kcal)}"><div class="mut" style="margin-bottom:6px">Fett (g)</div><input id="editF" type="number" inputmode="decimal" value="${r1(e.f)}"><div class="mut" style="margin-bottom:6px">Kohlenhydrate (g)</div><input id="editK" type="number" inputmode="decimal" value="${r1(e.k)}"><div class="mut" style="margin-bottom:6px">Eiweiß (g)</div><input id="editP" type="number" inputmode="decimal" value="${r1(e.p)}">`;
   }
   html+=`<div class="mut" style="margin-bottom:6px">Mahlzeit</div><select id="editMeal">${MEALS.map((m,i)=>`<option value="${i}" ${i===e.meal?'selected':''}>${m}</option>`).join('')}</select><button style="width:100%;margin-bottom:8px" onclick="saveEdit();openMeal(openMealIdx>=0?openMealIdx:0)">Änderungen speichern</button><button class="sec" style="width:100%" onclick="openMeal(openMealIdx>=0?openMealIdx:0)">Zurück</button>`;
   $('modalBody').innerHTML=html;
@@ -330,8 +342,7 @@ function editEntry(idx){
 function previewEdit(){
   const e=S.log[day][window._editIdx];
   const old=parseFloat(e.grams),g=+$('editGrams').value||0,f=old>0?g/old:0;
-  const xl=extraLine(scaleExtra(e,f));
-  $('editPrev').textContent=`${Math.round(e.kcal*f)} kcal · E ${r1(e.p*f)} · K ${r1(e.k*f)} · F ${r1(e.f*f)}`+(xl?' · '+xl:'');
+  $('editPrev').textContent=nutLine(e,f);
 }
 function saveEdit(){
   const e=S.log[day][window._editIdx];if(!e)return;
@@ -423,7 +434,7 @@ function foodRow(x,src){
   const id=encodeURIComponent(x.id);
   const sf=S.foods.find(f=>f.id===x.id);
   const star=`<button class="del" style="font-size:20px;color:${sf&&sf.fav?'var(--k)':'var(--mut)'}" onclick="event.stopPropagation();${sf?`toggleFav('${id}')`:`favNew('${id}')`}">${sf&&sf.fav?'★':'☆'}</button>`;
-  return `<div class="result" onclick="pickFood('${src}','${id}')"><div class="row"><div style="flex:1"><div>${esc(x.name)}</div><div class="mut">${x.brand?esc(x.brand)+' · ':''}${Math.round(x.kcal)} kcal · E ${r1(x.p)} · K ${r1(x.k)} · F ${r1(x.f)} (pro 100 ${unitOf(x)})</div></div>${star}<button class="del" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();editFood('${src}','${id}')">✎</button></div></div>`;
+  return `<div class="result" onclick="pickFood('${src}','${id}')"><div class="row"><div style="flex:1"><div>${esc(x.name)}</div><div class="mut">${x.brand?esc(x.brand)+' · ':''}${nutLine(x)} (pro 100 ${unitOf(x)})</div></div>${star}<button class="del" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();editFood('${src}','${id}')">✎</button></div></div>`;
 }
 let lastResults=[];
 async function fetchJSON(url,ms){
@@ -443,6 +454,7 @@ function mapOFF(items){
     satfat:p.nutriments['saturated-fat_100g']!==undefined?+p.nutriments['saturated-fat_100g']:undefined,
     fiber:p.nutriments.fiber_100g!==undefined?+p.nutriments.fiber_100g:undefined,
     salt:p.nutriments.salt_100g!==undefined?+p.nutriments.salt_100g:undefined,
+    polyols:p.nutriments.polyols_100g!==undefined?+p.nutriments.polyols_100g:undefined,
     serving:+p.serving_quantity||undefined,
     unit:(p.serving_quantity_unit==='ml'||/\d\s*(ml|cl|dl|l|liter|litre)\b/i.test(String(p.quantity||'')))?'ml':'g'
   }));
@@ -517,19 +529,18 @@ function foodForm(x,p){
   x=x||{};
   const v=k=>(x[k]!==undefined&&x[k]!==null)?x[k]:'';
   const nv=k=>{const t=v(k);return t===''?'':r1(+t)};
-  const num=(id,ph,k)=>`<input id="${p}${id}" type="number" inputmode="decimal" placeholder="${ph}" value="${nv(k)}">`;
-  return `<input id="${p}Name" placeholder="Name" value="${esc(v('name'))}">
-  <input id="${p}Brand" placeholder="Marke (optional)" value="${esc(v('brand'))}">
+  const num=(id,ph,k)=>`<div class="mut" style="margin-bottom:4px">${ph}</div><input id="${p}${id}" type="number" inputmode="decimal" value="${nv(k)}">`;
+  return `<div class="mut" style="margin-bottom:4px">Name</div><input id="${p}Name" value="${esc(v('name'))}">
+  <div class="mut" style="margin-bottom:4px">Marke (optional)</div><input id="${p}Brand" value="${esc(v('brand'))}">
   <div class="mut" style="margin-bottom:6px">Einheit</div>
   <select id="${p}Unit"><option value="g" ${x.unit!=='ml'?'selected':''}>Gramm (g)</option><option value="ml" ${x.unit==='ml'?'selected':''}>Milliliter (ml)</option></select>
   <div class="mut" style="margin-bottom:6px">Werte pro 100 g bzw. 100 ml</div>
-  ${num('Kcal','Kalorien (kcal)','kcal')}${num('P','Eiweiß (g)','p')}${num('K','Kohlenhydrate (g)','k')}${num('F','Fett (g)','f')}
-  ${num('Sugar','davon Zucker (g)','sugar')}${num('Satfat','davon gesättigte Fettsäuren (g)','satfat')}${num('Fiber','Ballaststoffe (g)','fiber')}${num('Salt','Salz (g)','salt')}
+  ${num('Kcal','Brennwert (kcal)','kcal')}${num('F','Fett (g)','f')}${num('Satfat','davon gesättigte Fettsäuren (g)','satfat')}${num('K','Kohlenhydrate (g)','k')}${num('Sugar','davon Zucker (g)','sugar')}${num('Polyols','davon mehrwertige Alkohole (g)','polyols')}${num('Fiber','Ballaststoffe (g)','fiber')}${num('P','Eiweiß (g)','p')}${num('Salt','Salz (g)','salt')}
   ${num('Serving','Portionsgröße in g oder ml (optional)','serving')}`;
 }
 function readFoodForm(p){
   const n=id=>{const s=String($(p+id).value).replace(',','.').trim();return s===''?undefined:+s};
-  return {name:$(p+'Name').value.trim(),brand:$(p+'Brand').value.trim(),unit:$(p+'Unit').value,kcal:n('Kcal')||0,p:n('P')||0,k:n('K')||0,f:n('F')||0,sugar:n('Sugar'),satfat:n('Satfat'),fiber:n('Fiber'),salt:n('Salt'),serving:n('Serving')};
+  return {name:$(p+'Name').value.trim(),brand:$(p+'Brand').value.trim(),unit:$(p+'Unit').value,kcal:n('Kcal')||0,p:n('P')||0,k:n('K')||0,f:n('F')||0,sugar:n('Sugar'),satfat:n('Satfat'),fiber:n('Fiber'),salt:n('Salt'),polyols:n('Polyols'),serving:n('Serving')};
 }
 function editFood(src,id){
   const x=findFood(src,id);if(!x)return;
@@ -568,8 +579,8 @@ function pickFood(src,id){
   const hasServ=x.serving>0;
   const serv=hasServ?`<div class="mut" style="margin-bottom:6px">Portion: ${x.serving} ${u}</div><div class="row" style="margin-bottom:8px"><input id="portIn" type="number" inputmode="decimal" value="1" oninput="portChanged()" style="margin:0"><span class="mut" style="white-space:nowrap">Portion(en)</span></div>`:'';
   $('modalBody').innerHTML=`<h2>${esc(x.name)}</h2>${x.brand?'<div class="mut">'+esc(x.brand)+'</div>':''}
-  <div class="mut" style="margin:6px 0 ${xl?'2px':'10px'}">${Math.round(x.kcal)} kcal · E ${r1(x.p)} · K ${r1(x.k)} · F ${r1(x.f)} pro 100 ${u}</div>
-  ${xl?'<div class="mut" style="margin-bottom:10px">'+xl+' (pro 100 '+u+')</div>':''}
+  <div class="mut" style="margin:6px 0 10px">${nutLine(x)} pro 100 ${u}</div>
+  
   ${serv}
   <div class="mut" style="margin-bottom:6px">Menge in ${ul}</div>
   <input id="gramIn" type="number" inputmode="decimal" value="${hasServ?x.serving:100}" oninput="previewGrams()">
@@ -593,8 +604,7 @@ function pickFoodOld(src,id){
 function previewGrams(){
   const x=window._pick,g=+$('gramIn').value||0,m=g/100;
   if($('portIn')&&x.serving>0&&document.activeElement===$('gramIn'))$('portIn').value=r1(g/x.serving);
-  const xl=extraLine(scaleExtra(x,m));
-  $('prev').textContent=`${Math.round(x.kcal*m)} kcal · E ${r1(x.p*m)} · K ${r1(x.k*m)} · F ${r1(x.f*m)}`+(xl?' · '+xl:'');
+  $('prev').textContent=nutLine(x,m);
 }
 function previewGramsOld(){
   const x=window._pick,g=+$('gramIn').value||0,m=g/100;
@@ -663,7 +673,7 @@ function renderWeek(){
   Object.keys(avg).forEach(k=>avg[k]/=n);
   $('weekAvg').textContent=tracked.length?`Ziel: ${goal} kcal · Durchschnitt (${tracked.length} Tage mit Einträgen): ${Math.round(avg.kcal)} kcal · Differenz: ${avg.kcal-goal>0?'+':''}${Math.round(avg.kcal-goal)} kcal/Tag`:'Keine Einträge in dieser Woche.';
   $('weekMacros').innerHTML=`<div class="macro"><span class="mut">Eiweiß</span><b style="color:var(--p)">${Math.round(avg.p)} g</b></div><div class="macro"><span class="mut">Kohlenh.</span><b style="color:var(--k)">${Math.round(avg.k)} g</b></div><div class="macro"><span class="mut">Fett</span><b style="color:var(--f)">${Math.round(avg.f)} g</b></div>`;
-  $('weekList').innerHTML=data.map(x=>`<div class="entry" onclick="day='${x.key}';tab('diary');renderDiary()"><span>${x.d.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'numeric'})}</span><span><b>${Math.round(x.t.kcal)} kcal</b> <span class="mut">E ${Math.round(x.t.p)} · K ${Math.round(x.t.k)} · F ${Math.round(x.t.f)}</span></span></div>`).join('');
+  $('weekList').innerHTML=data.map(x=>`<div class="entry" onclick="day='${x.key}';tab('diary');renderDiary()"><span>${x.d.toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'numeric'})}</span><span><b>${Math.round(x.t.kcal)} kcal</b> <span class="mut">F ${Math.round(x.t.f)} · K ${Math.round(x.t.k)} · E ${Math.round(x.t.p)}</span></span></div>`).join('');
 }
 
 // Rezepte
@@ -698,7 +708,7 @@ function renderRecipes(){
   const list=S.recipes||[];
   $('recipeList').innerHTML=list.length?list.map((r,i)=>{
     const t=recipeTotals(r.ings),pp=Math.max(1,r.portions);
-    return `<div class="result"><div class="row"><b>${esc(r.name)}</b><span><button class="sec" style="padding:6px 10px" onclick="editRecipe(${i})">Bearbeiten</button><button class="del" onclick="delRecipe(${i})">✕</button></span></div><div class="mut">${r.portions} Portion(en) · pro Portion: ${Math.round(t.kcal/pp)} kcal · E ${r1(t.p/pp)} · K ${r1(t.k/pp)} · F ${r1(t.f/pp)}</div><button class="sec" style="width:100%;margin-top:8px" onclick="logRecipe(${i})">Portion ins Tagebuch</button></div>`;
+    return `<div class="result"><div class="row"><b>${esc(r.name)}</b><span><button class="sec" style="padding:6px 10px" onclick="editRecipe(${i})">Bearbeiten</button><button class="del" onclick="delRecipe(${i})">✕</button></span></div><div class="mut">${r.portions} Portion(en) · pro Portion: ${Math.round(t.kcal/pp)} kcal · F ${r1(t.f/pp)} · K ${r1(t.k/pp)} · E ${r1(t.p/pp)}</div><button class="sec" style="width:100%;margin-top:8px" onclick="logRecipe(${i})">Portion ins Tagebuch</button></div>`;
   }).join(''):'<div class="mut">Noch keine Rezepte.</div>';
 }
 function recipeTotals(ings){
@@ -722,7 +732,7 @@ function addIng(id){
 function renderDraft(){
   $('rIngs').innerHTML=recipeDraft.map((i,idx)=>`<div class="entry"><span onclick="editIngGrams(${idx})">${esc(i.name)} · <u>${i.grams} g</u></span><button class="del" onclick="recipeDraft.splice(${idx},1);renderDraft()">✕</button></div>`).join('');
   const t=recipeTotals(recipeDraft),p=Math.max(1,+$('rPortions').value||1);
-  $('rSum').textContent=recipeDraft.length?`Gesamt: ${Math.round(t.kcal)} kcal · pro Portion: ${Math.round(t.kcal/p)} kcal · E ${r1(t.p/p)} · K ${r1(t.k/p)} · F ${r1(t.f/p)}`:'Noch keine Zutaten.';
+  $('rSum').textContent=recipeDraft.length?`Gesamt: ${Math.round(t.kcal)} kcal · pro Portion: ${Math.round(t.kcal/p)} kcal · F ${r1(t.f/p)} · K ${r1(t.k/p)} · E ${r1(t.p/p)}`:'Noch keine Zutaten.';
 }
 function saveRecipe(){
   const name=$('rName').value.trim(),portions=Math.max(1,+$('rPortions').value||1);
