@@ -94,7 +94,7 @@ canvas{width:100%;height:160px;background:var(--card2);border-radius:12px}
     <button id="scanStop" class="sec hide" onclick="stopScan()" style="width:100%;margin-top:6px">Scanner schließen</button>
   </div>
   <div class="card"><div class="row" onclick="toggleLocal()" style="cursor:pointer"><h2 id="localTitle" style="margin:0">▸ Meine Lebensmittel</h2></div><div id="localBox" class="hide" style="margin-top:8px"><div class="row" style="margin-bottom:8px"><button id="lf-recent" onclick="setLocalFilter('recent')" style="flex:1;padding:8px 4px">Zuletzt</button><button id="lf-freq" class="sec" onclick="setLocalFilter('freq')" style="flex:1;padding:8px 4px">Häufig</button><button id="lf-fav" class="sec" onclick="setLocalFilter('fav')" style="flex:1;padding:8px 4px">★ Favoriten</button><button id="lf-all" class="sec" onclick="setLocalFilter('all')" style="flex:1;padding:8px 4px">Alle</button></div><input id="qLocal" placeholder="In meinen Lebensmitteln filtern" oninput="renderLocal()"><div id="localList"></div></div></div>
-  <div class="card"><h2>Ergebnisse</h2><div id="results" class="mut">Noch keine Suche.</div></div>
+  <div class="card"><div class="row" onclick="toggleResults()" style="cursor:pointer"><h2 id="resultsTitle" style="margin:0">▾ Ergebnisse</h2></div><div id="resultsBox" style="margin-top:8px"><div id="results" class="mut">Noch keine Suche.</div></div></div>
   <div class="card">
     <div class="row" onclick="toggleCustom()" style="cursor:pointer"><h2 id="customTitle" style="margin:0">▸ Eigenes Lebensmittel anlegen</h2></div>
     <div id="customBox" class="hide" style="margin-top:8px">
@@ -206,6 +206,10 @@ const EXTRA=[['satfat','Gesättigte Fettsäuren'],['sugar','Zucker'],['polyols',
 const NUT=[['kcal','Brennwert',0],['f','Fett',0],['satfat','davon gesättigte Fettsäuren',1],['k','Kohlenhydrate',0],['sugar','davon Zucker',1],['polyols','davon mehrwertige Alkohole',1],['fiber','Ballaststoffe',0],['p','Eiweiß',0],['salt','Salz',0]];
 const NUTSH={kcal:'kcal',f:'Fett',satfat:'ges. FS',k:'KH',sugar:'Zucker',polyols:'Polyole',fiber:'Ballast.',p:'Eiweiß',salt:'Salz'};
 function hasV(v){return v!==undefined&&v!==null&&v!==''}
+function nutLineShort(x,m){
+  m=m===undefined?1:m;
+  return Math.round(x.kcal*m)+' kcal · KH '+r1(x.k*m)+' · Eiweiß '+r1(x.p*m)+' · Fett '+r1(x.f*m);
+}
 function nutLine(x,m){
   m=m===undefined?1:m;
   return NUT.filter(([k])=>k==='kcal'||k==='f'||k==='k'||k==='p'||hasV(x[k])).map(([k])=>k==='kcal'?Math.round(x[k]*m)+' kcal':NUTSH[k]+' '+r1(x[k]*m)).join(' · ');
@@ -400,6 +404,11 @@ function toggleLocal(){
   b.classList.toggle('hide',!wasHidden);
   $('localTitle').textContent=(wasHidden?'▾ ':'▸ ')+'Meine Lebensmittel';
 }
+function toggleResults(open){
+  const b=$('resultsBox'),show=(open===undefined)?b.classList.contains('hide'):open;
+  b.classList.toggle('hide',!show);
+  $('resultsTitle').textContent=(show?'▾ ':'▸ ')+'Ergebnisse';
+}
 function toggleCustom(){
   const b=$('customBox'),wasHidden=b.classList.contains('hide');
   b.classList.toggle('hide',!wasHidden);
@@ -434,7 +443,7 @@ function foodRow(x,src){
   const id=encodeURIComponent(x.id);
   const sf=S.foods.find(f=>f.id===x.id);
   const star=`<button class="del" style="font-size:20px;color:${sf&&sf.fav?'var(--k)':'var(--mut)'}" onclick="event.stopPropagation();${sf?`toggleFav('${id}')`:`favNew('${id}')`}">${sf&&sf.fav?'★':'☆'}</button>`;
-  return `<div class="result" onclick="pickFood('${src}','${id}')"><div class="row"><div style="flex:1"><div>${esc(x.name)}</div><div class="mut">${x.brand?esc(x.brand)+' · ':''}${nutLine(x)} (pro 100 ${unitOf(x)})</div></div>${star}<button class="del" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();editFood('${src}','${id}')">✎</button></div></div>`;
+  return `<div class="result" onclick="pickFood('${src}','${id}')"><div class="row"><div style="flex:1"><div>${esc(x.name)}</div><div class="mut">${x.brand?esc(x.brand)+' · ':''}${nutLineShort(x)} (pro 100 ${unitOf(x)})</div></div>${star}<button class="del" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();editFood('${src}','${id}')">✎</button></div></div>`;
 }
 let lastResults=[];
 async function fetchJSON(url,ms){
@@ -461,6 +470,7 @@ function mapOFF(items){
 }
 async function searchOFF(){
   const q=$('q').value.trim();if(!q)return;
+  toggleResults(true);
   $('results').textContent='Suche läuft…';
   const fields='code,product_name,brands,nutriments,serving_quantity,serving_quantity_unit,quantity';
   let urls;
@@ -579,7 +589,7 @@ function pickFood(src,id){
   const hasServ=x.serving>0;
   const serv=hasServ?`<div class="mut" style="margin-bottom:6px">Portion: ${x.serving} ${u}</div><div class="row" style="margin-bottom:8px"><input id="portIn" type="number" inputmode="decimal" value="1" oninput="portChanged()" style="margin:0"><span class="mut" style="white-space:nowrap">Portion(en)</span></div>`:'';
   $('modalBody').innerHTML=`<h2>${esc(x.name)}</h2>${x.brand?'<div class="mut">'+esc(x.brand)+'</div>':''}
-  <div class="mut" style="margin:6px 0 10px">${nutLine(x)} pro 100 ${u}</div>
+  <div class="mut" style="margin:6px 0 4px">Nährwerte pro 100 ${u}</div><div style="margin-bottom:10px">${nutRows(x)}</div>
   
   ${serv}
   <div class="mut" style="margin-bottom:6px">Menge in ${ul}</div>
@@ -627,12 +637,20 @@ function addEntryOld(){
   (S.log[day]=S.log[day]||[]).push({meal,name:x.name,grams:g,kcal:x.kcal*m,p:x.p*m,k:x.k*m,f:x.f*m});
   openMeals.add(meal);save();closeModal();renderDiary();tab('diary');
 }
+function showToast(msg){
+  let t=$('toast');
+  if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#2e7d32;color:#fff;padding:12px 18px;border-radius:12px;z-index:9999;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.4);max-width:90%;text-align:center';document.body.appendChild(t)}
+  t.textContent=msg;t.style.display='block';
+  clearTimeout(window._toastT);window._toastT=setTimeout(()=>{t.style.display='none'},2200);
+}
 function saveCustom(){
-  const v=readFoodForm('cu');if(!v.name)return;
+  const v=readFoodForm('cu');
+  if(!v.name){showToast('Bitte einen Namen eingeben');return}
   S.foods.push({id:'c_'+Date.now(),...v,used:0});
   save();
   $('customForm').innerHTML=foodForm({},'cu');
   renderLocal();
+  showToast('✓ „'+v.name+'“ gespeichert');
 }
 function saveCustomOld(){
   const name=$('cName').value.trim();if(!name)return;
