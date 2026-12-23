@@ -10,7 +10,7 @@
 <style>
 :root{--bg:#0f1115;--card:#1b1f27;--card2:#252b36;--text:#f2f4f8;--mut:#8b93a3;--acc:#3ddc97;--p:#ff6b6b;--k:#ffd166;--f:#4dabf7;--over:#ff5c5c}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,sans-serif;padding-bottom:90px}
+body{overscroll-behavior-y:none;margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,sans-serif;padding-bottom:90px}
 .wrap{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 14px 14px}
 h1{font-size:22px;margin:4px 0 12px}
 h2{font-size:16px;margin:0 0 8px}
@@ -963,6 +963,36 @@ $('q').addEventListener('keydown',e=>{if(e.key==='Enter')searchOFF()});
 $('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 $('mealSel').addEventListener('change',e=>window._meal=e.target.value);
 $('customForm').innerHTML=foodForm({},'cu');renderLocal();renderDiary();checkBackup();
+
+// Zum Aktualisieren nach unten ziehen
+(function(){
+  const ind=document.createElement('div');
+  ind.id='pullInd';
+  ind.style.cssText='position:fixed;top:0;left:0;right:0;height:44px;display:flex;align-items:center;justify-content:center;color:#8b93a3;font-size:14px;transform:translateY(-44px);z-index:50;pointer-events:none;background:var(--bg)';
+  document.body.appendChild(ind);
+  let y0=0,pull=0,on=false;
+  document.addEventListener('touchstart',ev=>{
+    on=false;pull=0;
+    if(window.scrollY>0||!$('modal').classList.contains('hide')||(ev.target.closest&&ev.target.closest('.swipe,input,textarea,select,#scanWrap')))return;
+    y0=ev.touches[0].clientY;on=true;
+  },{passive:true});
+  document.addEventListener('touchmove',ev=>{
+    if(!on)return;
+    const d=ev.touches[0].clientY-y0;
+    if(d<=0||window.scrollY>0){pull=0;ind.style.transform='translateY(-44px)';return}
+    pull=Math.min(d*0.5,70);
+    ind.style.transition='none';
+    ind.style.transform='translateY('+(pull-44)+'px)';
+    ind.textContent=pull>=50?'Loslassen zum Aktualisieren':'Zum Aktualisieren ziehen';
+  },{passive:true});
+  document.addEventListener('touchend',()=>{
+    if(!on)return;on=false;
+    ind.style.transition='transform .2s';
+    if(pull>=50){ind.textContent='Aktualisiere …';ind.style.transform='translateY(0)';setTimeout(()=>location.reload(),150)}
+    else ind.style.transform='translateY(-44px)';
+    pull=0;
+  },{passive:true});
+})();
 </script>
 </body>
 </html>
