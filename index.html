@@ -26,6 +26,10 @@ h2{font-size:16px;margin:0 0 8px}
 button{font:inherit;border:0;border-radius:12px;padding:10px 14px;background:var(--acc);color:#04210f;font-weight:600}
 button.sec{background:var(--card2);color:var(--text)}
 button.del{background:transparent;color:var(--over);padding:6px 8px}
+.swipe{position:relative;overflow:hidden}
+.swipe>.sw-in{position:relative;background:var(--card);transition:transform .2s;touch-action:pan-y}
+.swipe>.sw-del{position:absolute;top:0;right:0;bottom:0;width:90px;display:flex;align-items:center;justify-content:center;background:var(--over);color:#fff;font-weight:700;border-radius:0}
+.swipe.dragging>.sw-in{transition:none}
 input,select{font:inherit;width:100%;padding:11px;border-radius:12px;border:1px solid #333b49;background:var(--card2);color:var(--text);margin-bottom:8px}
 .entry{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #2a303c}
 .entry:last-child{border:0}
@@ -284,13 +288,51 @@ function openMeal(i){
   let html=`<div class="row"><h2 style="margin:0">${MEALS[i]}</h2><b>${Math.round(sum)} kcal</b></div><div style="margin-top:10px">`;
   if(!entries.length)html+='<div class="mut">Noch keine Einträge.</div>';
   entries.forEach(e=>{
-    html+=`<div class="entry"><div onclick="openProduct(${e.idx})" style="flex:1"><div>${esc(e.name)}${e.brand?' <span class="mut">· '+esc(e.brand)+'</span>':''} <span class="mut">›</span></div><div class="mut">${esc(String(e.grams))} ${e.unit==='ml'?'ml':(typeof e.grams==='number'?'g':'')} · ${nutLineShort(e)}</div></div><div style="text-align:right"><b>${Math.round(e.kcal)}</b><button class="del" onclick="delFromMeal(${e.idx})">✕</button></div></div>`;
+    html+=swipeWrap(`<div class="entry"><div onclick="openProduct(${e.idx})" style="flex:1"><div>${esc(e.name)}${e.brand?' <span class="mut">· '+esc(e.brand)+'</span>':''} <span class="mut">›</span></div><div class="mut">${esc(String(e.grams))} ${e.unit==='ml'?'ml':(typeof e.grams==='number'?'g':'')} · ${nutLineShort(e)}</div></div><div style="text-align:right"><b>${Math.round(e.kcal)}</b></div></div>`,`delFromMeal(${e.idx})`);
   });
   html+=`</div><div class="row" style="margin-top:12px"><button class="sec" style="flex:1" onclick="closeModal();goAdd(${i})">+ Hinzufügen</button><button class="sec" style="flex:1" onclick="openCopy(${i})">Von Tag kopieren</button></div><button class="sec" style="width:100%;margin-top:8px" onclick="closeModal()">Schließen</button>`;
   $('modalBody').innerHTML=html;
   $('modal').classList.remove('hide');
 }
 function delFromMeal(idx){S.log[day].splice(idx,1);save();renderDiary();openMeal(openMealIdx)}
+
+// Wischen nach links zum Löschen
+let _swOpen=null,_sw=null;
+function swipeWrap(inner,fn){
+  return `<div class="swipe"><div class="sw-del" onclick="${fn}">Löschen</div><div class="sw-in">${inner}</div></div>`;
+}
+function swCloseAll(except){
+  document.querySelectorAll('.swipe .sw-in').forEach(el=>{if(el!==except)el.style.transform=''});
+}
+document.addEventListener('touchstart',ev=>{
+  const w=ev.target.closest&&ev.target.closest('.swipe');
+  if(!w){swCloseAll(null);_sw=null;return}
+  const t=ev.touches[0];
+  _sw={w,inner:w.querySelector('.sw-in'),x:t.clientX,y:t.clientY,dx:0,lock:null,start:new DOMMatrix(getComputedStyle(w.querySelector('.sw-in')).transform).m41};
+  swCloseAll(_sw.inner);
+},{passive:true});
+document.addEventListener('touchmove',ev=>{
+  if(!_sw)return;
+  const t=ev.touches[0],dx=t.clientX-_sw.x,dy=t.clientY-_sw.y;
+  if(_sw.lock===null&&(Math.abs(dx)>8||Math.abs(dy)>8))_sw.lock=Math.abs(dx)>Math.abs(dy)*1.5?'h':'v';
+  if(_sw.lock!=='h')return;
+  _sw.w.classList.add('dragging');
+  _sw.dx=dx;
+  _sw.inner.style.transform='translateX('+Math.max(-90,Math.min(0,_sw.start+dx))+'px)';
+},{passive:true});
+document.addEventListener('touchend',()=>{
+  if(!_sw)return;
+  _sw.w.classList.remove('dragging');
+  if(_sw.lock==='h'){
+    const cur=new DOMMatrix(getComputedStyle(_sw.inner).transform).m41;
+    _sw.inner.style.transform=cur<-45?'translateX(-90px)':'';
+    _sw.swiped=true;
+    const w=_sw.w;
+    w.addEventListener('click',e=>{if(!e.target.closest('.sw-del')){e.stopPropagation();e.preventDefault()}},{capture:true,once:true});
+    setTimeout(()=>{},0);
+  }
+  _sw=null;
+},{passive:true});
 
 // Produkt-Fenster
 function openProduct(idx){
@@ -443,7 +485,15 @@ function foodRow(x,src){
   const id=encodeURIComponent(x.id);
   const sf=S.foods.find(f=>f.id===x.id);
   const star=`<button class="del" style="font-size:20px;color:${sf&&sf.fav?'var(--k)':'var(--mut)'}" onclick="event.stopPropagation();${sf?`toggleFav('${id}')`:`favNew('${id}')`}">${sf&&sf.fav?'★':'☆'}</button>`;
-  return `<div class="result" onclick="pickFood('${src}','${id}')"><div class="row"><div style="flex:1"><div>${esc(x.name)}</div><div class="mut">${x.brand?esc(x.brand)+' · ':''}${nutLineShort(x)} (pro 100 ${unitOf(x)})</div></div>${star}<button class="del" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();editFood('${src}','${id}')">✎</button></div></div>`;
+  const row=`<div class="result" onclick="pickFood('${src}','${id}')"><div class="row"><div style="flex:1"><div>${esc(x.name)}</div><div class="mut">${x.brand?esc(x.brand)+' · ':''}${nutLineShort(x)} (pro 100 ${unitOf(x)})</div></div>${star}<button class="del" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();editFood('${src}','${id}')">✎</button></div></div>`;
+  return sf?swipeWrap(row,`swipeDelFood('${id}')`):row;
+}
+function swipeDelFood(id){
+  id=decodeURIComponent(id);
+  if(!confirm('Lebensmittel löschen? Bereits gebuchte Einträge bleiben erhalten.'))return;
+  S.foods=S.foods.filter(f=>f.id!==id);
+  save();renderLocal();
+  if(lastResults.length)$('results').innerHTML=lastResults.map(y=>foodRow(y,'online')).join('');
 }
 let lastResults=[];
 async function fetchJSON(url,ms){
@@ -728,7 +778,7 @@ function renderRecipes(){
   const list=S.recipes||[];
   $('recipeList').innerHTML=list.length?list.map((r,i)=>{
     const t=recipeTotals(r.ings),pp=Math.max(1,r.portions);
-    return `<div class="result"><div class="row"><b>${esc(r.name)}</b><span><button class="sec" style="padding:6px 10px" onclick="editRecipe(${i})">Bearbeiten</button><button class="del" onclick="delRecipe(${i})">✕</button></span></div><div class="mut">${r.portions} Portion(en) · pro Portion: ${Math.round(t.kcal/pp)} kcal · F ${r1(t.f/pp)} · K ${r1(t.k/pp)} · E ${r1(t.p/pp)}</div><button class="sec" style="width:100%;margin-top:8px" onclick="logRecipe(${i})">Portion ins Tagebuch</button></div>`;
+    return swipeWrap(`<div class="result"><div class="row"><b>${esc(r.name)}</b><span><button class="sec" style="padding:6px 10px" onclick="editRecipe(${i})">Bearbeiten</button></span></div><div class="mut">${r.portions} Portion(en) · pro Portion: ${Math.round(t.kcal/pp)} kcal · F ${r1(t.f/pp)} · K ${r1(t.k/pp)} · E ${r1(t.p/pp)}</div><button class="sec" style="width:100%;margin-top:8px" onclick="logRecipe(${i})">Portion ins Tagebuch</button></div>`,`delRecipe(${i})`);
   }).join(''):'<div class="mut">Noch keine Rezepte.</div>';
 }
 function recipeTotals(ings){
@@ -750,7 +800,7 @@ function addIng(id){
   renderDraft();
 }
 function renderDraft(){
-  $('rIngs').innerHTML=recipeDraft.map((i,idx)=>`<div class="entry"><span onclick="editIngGrams(${idx})">${esc(i.name)} · <u>${i.grams} g</u></span><button class="del" onclick="recipeDraft.splice(${idx},1);renderDraft()">✕</button></div>`).join('');
+  $('rIngs').innerHTML=recipeDraft.map((i,idx)=>swipeWrap(`<div class="entry"><span onclick="editIngGrams(${idx})">${esc(i.name)} · <u>${i.grams} g</u></span></div>`,`recipeDraft.splice(${idx},1);renderDraft()`)).join('');
   const t=recipeTotals(recipeDraft),p=Math.max(1,+$('rPortions').value||1);
   $('rSum').textContent=recipeDraft.length?`Gesamt: ${Math.round(t.kcal)} kcal · pro Portion: ${Math.round(t.kcal/p)} kcal · F ${r1(t.f/p)} · K ${r1(t.k/p)} · E ${r1(t.p/p)}`:'Noch keine Zutaten.';
 }
