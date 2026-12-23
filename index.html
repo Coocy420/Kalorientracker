@@ -284,7 +284,7 @@ function openMeal(i){
   let html=`<div class="row"><h2 style="margin:0">${MEALS[i]}</h2><b>${Math.round(sum)} kcal</b></div><div style="margin-top:10px">`;
   if(!entries.length)html+='<div class="mut">Noch keine Einträge.</div>';
   entries.forEach(e=>{
-    html+=`<div class="entry"><div onclick="openProduct(${e.idx})" style="flex:1"><div>${esc(e.name)}${e.brand?' <span class="mut">· '+esc(e.brand)+'</span>':''} <span class="mut">›</span></div><div class="mut">${esc(String(e.grams))} ${e.unit==='ml'?'ml':(typeof e.grams==='number'?'g':'')} · ${nutLine(e)}</div></div><div style="text-align:right"><b>${Math.round(e.kcal)}</b><button class="del" onclick="delFromMeal(${e.idx})">✕</button></div></div>`;
+    html+=`<div class="entry"><div onclick="openProduct(${e.idx})" style="flex:1"><div>${esc(e.name)}${e.brand?' <span class="mut">· '+esc(e.brand)+'</span>':''} <span class="mut">›</span></div><div class="mut">${esc(String(e.grams))} ${e.unit==='ml'?'ml':(typeof e.grams==='number'?'g':'')} · ${nutLineShort(e)}</div></div><div style="text-align:right"><b>${Math.round(e.kcal)}</b><button class="del" onclick="delFromMeal(${e.idx})">✕</button></div></div>`;
   });
   html+=`</div><div class="row" style="margin-top:12px"><button class="sec" style="flex:1" onclick="closeModal();goAdd(${i})">+ Hinzufügen</button><button class="sec" style="flex:1" onclick="openCopy(${i})">Von Tag kopieren</button></div><button class="sec" style="width:100%;margin-top:8px" onclick="closeModal()">Schließen</button>`;
   $('modalBody').innerHTML=html;
@@ -649,6 +649,8 @@ function saveCustom(){
   S.foods.push({id:'c_'+Date.now(),...v,used:0});
   save();
   $('customForm').innerHTML=foodForm({},'cu');
+  ['Name','Brand','Kcal','F','Satfat','K','Sugar','Polyols','Fiber','P','Salt','Serving'].forEach(k=>{const el=$('cu'+k);if(el)el.value=''});
+  $('cuUnit').value='g';
   renderLocal();
   showToast('✓ „'+v.name+'“ gespeichert');
 }
